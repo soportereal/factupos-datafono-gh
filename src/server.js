@@ -3,9 +3,26 @@
 const express = require('express');
 const cors = require('cors');
 const net = require('net');
+const os = require('os');
 const cfgMod = require('./config');
 
 const VERSION = require('../package.json').version;
+
+// #4075 — IPs de red de ESTA PC (IPv4, sin la de loopback), con su máscara.
+// CF-014 las pone al lado de la IP del datáfono y avisa si el datáfono queda
+// fuera del rango de la red de la PC. El navegador no puede saberlas: las da el puente.
+function redesDeLaPc() {
+  const out = [];
+  const ifs = os.networkInterfaces();
+  for (const nombre of Object.keys(ifs)) {
+    for (const a of ifs[nombre] || []) {
+      if (a.internal || (a.family !== 'IPv4' && a.family !== 4)) continue;
+      if (/^169\.254\./.test(a.address)) continue;   // APIPA: la tarjeta no tomó IP
+      out.push({ nombre, ip: a.address, mascara: a.netmask, cidr: a.cidr || null });
+    }
+  }
+  return out;
+}
 
 // HTML de la ventana de log en vivo (la abre el tray). Autocontenido: se conecta
 // por SSE a /logs/stream y pinta cada línea estilo consola, con colores por nivel.
@@ -136,6 +153,7 @@ function crearApp({ logger }) {
       bancosDisponibles: Object.keys(plugins),
       pos: { ip: c.pos.ip, port: c.pos.port, merchantId: c.pos.merchantId ? 'configurado' : 'NO CONFIGURADO' },
       servidor: { host: c.servidor.host, port: c.servidor.port },
+      red: redesDeLaPc(),
       hora: new Date().toISOString(),
     });
   });
